@@ -1,0 +1,105 @@
+---
+---
+
+/* prettier-ignore */
+@use 'main
+{%- if jekyll.environment == 'production' -%}
+  .bundle
+{%- endif -%}
+';
+
+/* append your custom style below */
+
+/* A darker dark mode: near-black surfaces, one blue accent */
+@mixin black {
+  --main-bg: #08080a;
+  --mask-bg: #2a2a30;
+  --main-border-color: #1f1f24;
+
+  --text-color: #c4c4ca;
+  --text-muted-color: #8b8b94;
+  --text-muted-highlight-color: #b4b4bc;
+  --heading-color: #f1f1f4;
+  --label-color: #a9a9b2;
+  --blockquote-border-color: #34343c;
+  --blockquote-text-color: #9a9aa3;
+  --link-color: #7cb7ff;
+  --link-underline-color: #2f4d73;
+  --button-bg: #101013;
+  --btn-border-color: #2a2a31;
+  --btn-backtotop-border-color: #1f1f24;
+  --card-header-bg: #141418;
+  --img-bg: radial-gradient(circle, #0c0c0f 0%, #131317 100%);
+
+  --site-title-color: #f1f1f4;
+  --site-subtitle-color: #8b8b94;
+  --sidebar-bg: #050506;
+  --sidebar-border-color: #18181c;
+  --sidebar-muted-color: #8b8b94;
+  --sidebar-hover-bg: #131317;
+  --sidebar-btn-bg: #131317;
+  --sidebar-btn-color: #9a9aa3;
+  --avatar-border-color: #2a2a31;
+
+  --topbar-bg: rgba(8, 8, 10, 0.75);
+  --search-border-color: #2a2a31;
+  --input-focus-border-color: #4a4a55;
+  --search-tag-bg: #17171b;
+
+  --post-list-text-color: #b4b4bc;
+  --btn-paginator-hover-color: #1b1b20;
+  --toc-highlight: #7cb7ff;
+  --toc-popup-border-color: #2a2a31;
+  --tag-hover: #16263a;
+  --tag-border: #2a2a31;
+  --tag-shadow: transparent;
+  --tb-odd-bg: #131317;
+  --tb-even-bg: #0d0d10;
+  --tb-border-color: #1f1f24;
+  --card-bg: #0e0e11;
+  --card-hovor-bg: #17171b;
+  --card-shadow: 0 0 0 1px #1f1f24;
+  --kbd-bg-color: #17171b;
+
+  --prompt-text-color: #c4c4ca;
+  --prompt-tip-bg: #0c1a13;
+  --prompt-tip-icon-color: #5cc48d;
+  --prompt-info-bg: #0b1624;
+  --prompt-info-icon-color: #7cb7ff;
+  --prompt-warning-bg: #1e160a;
+  --prompt-warning-icon-color: #f2b872;
+  --prompt-danger-bg: #220e0e;
+  --prompt-danger-icon-color: #f07f7f;
+
+  --timeline-color: #2a2a31;
+  --categories-border: #1f1f24;
+  --categories-hover-bg: #1b1b20;
+
+  --language-border-color: #1f1f24;
+  --highlight-bg-color: #0e0e11;
+  --highlight-lineno-color: #5c5c66;
+  --inline-code-bg: #17171b;
+  --code-header-text-color: #8b8b94;
+  --code-header-muted-color: #2a2a31;
+  --code-header-icon-color: #5c5c66;
+
+  .highlight,
+  .highlight .w,
+  .highlight .gh {
+    background-color: #0e0e11;
+  }
+
+  #archives li:nth-child(odd) {
+    background-image: linear-gradient(to left, #08080a, #131317, #131317, #131317, #08080a);
+  }
+}
+
+html[data-mode='dark'] {
+  @include black;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not([data-mode]) {
+    @include black;
+  }
+}
