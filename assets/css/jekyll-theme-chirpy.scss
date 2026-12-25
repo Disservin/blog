@@ -94,12 +94,14 @@
   }
 }
 
-html[data-mode='dark'] {
+/* Chirpy 7.3 sets data-mode, 7.6 sets data-bs-theme */
+:root[data-mode='dark'],
+:root[data-bs-theme='dark'] {
   @include black;
 }
 
 @media (prefers-color-scheme: dark) {
-  html:not([data-mode]) {
+  :root:not([data-mode]):not([data-bs-theme]) {
     @include black;
   }
 }
