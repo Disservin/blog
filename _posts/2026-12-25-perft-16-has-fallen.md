@@ -537,6 +537,10 @@ represented games, not positions the GPUs actually visited.
 We kept improving the engine during the run, so the slices ran on different versions of it. Their counts can still be combined: the plan is the
 same, and only the way a part is searched has changed, not which games belong to it.
 
+The node count of every part and the logs of all 16 slices are available
+[on GitHub](https://github.com/Disservin/gpu-perft/releases/tag/startpos-depth16). The last parts of the first two slices were
+finished on a local machine, so they are missing from the logs, but their counts are included.
+
 ### How we checked it
 
 - **Known values.** Depths 14 and 15 use the same planned parts and match the published numbers.
