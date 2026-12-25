@@ -15,16 +15,18 @@ math: true
 <script defer src="{{ '/assets/js/perft-plan.js' | relative_url }}"></script>
 <script defer src="{{ '/assets/js/perft-viz.js' | relative_url }}"></script>
 
-How many different chess games are there that last exactly 15 half-moves?  
-The answer is known: 2,015,099,950,053,364,471,960.  
-For 16 half-moves there are only [estimates](https://talkchess.com/viewtopic.php?t=83392) of about $6.5 \cdot 10^{22}$, but no exact number until now.
+On Christmas Day 2026, after about 18 hours on up to 110 rented GPUs, we had the exact number of ways to play the first 16
+half-moves of a chess game:
 
 > **perft(16) = 65,073,183,621,178,338,658,272**
 {: .prompt-tip }
 
+Until now, the exact count was only known up to 15 half-moves.  
+For 16 there were just [estimates](https://talkchess.com/viewtopic.php?t=83392) of about $6.5 \cdot 10^{22}$.
+
 Visiting that many games one by one is hopeless. At two trillion games per second, about what
 [gpu-perft](https://github.com/Disservin/gpu-perft) reaches on an RTX 4090 when it follows every path, it would take
-roughly a thousand years. The trick is to avoid visiting most of them. This post covers:
+roughly a thousand years. We did it for about <span class="mathjax_ignore">$330</span>, because the trick is to avoid visiting most of them. This post covers:
 
 - [how gpu-perft works](#the-four-ideas) and where its speed comes from
 - [what it does differently](#compared-with-perft_gpu_2026) from [perft_gpu_2026](https://github.com/ankan-ban/perft_gpu_2026), the
