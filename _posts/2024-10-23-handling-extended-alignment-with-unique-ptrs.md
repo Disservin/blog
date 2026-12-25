@@ -8,6 +8,9 @@ tags:
  - c++-17
 ---
 
+> An example showing the `tip` type prompt.
+{: .prompt-tip }
+
 In C++, allocations made with `new` guarantee a minimum alignment of `alignof(std::max_align_t)`, typically 16 bytes.
 However, this default alignment isn't sufficient for types requiring stricter or extended alignment.
 For example, a `struct` declared with `alignas(64)` needs 64-byte alignment, which standard heap allocations don't provide.
@@ -34,6 +37,8 @@ AlignedPtr<X> f() {
   return make_unique_aligned<X>();
 }
 ```
+
+{: data-line="1" .line-numbers }
 
 ---
 
@@ -105,7 +110,7 @@ However, we are not done yet.
 
 Currently, this approach only supports individual objects, not arrays. To extend our AlignedPtr to handle arrays, we need to track the array size for proper deallocation. To do this, we can store the array size just before the pointer returned by the allocator. This allows us to retrieve the size during deallocation, ensuring memory is correctly freed. We need the information about the array size to call the destructor for each element.
 
-```c++
+```cpp
 const std::size_t array_offset = std::max(sizeof(std::size_t), alignof(ElementType));
 
 char* mem = reinterpret_cast<char*>(alloc_func(array_offset + num * sizeof(ElementType)));
