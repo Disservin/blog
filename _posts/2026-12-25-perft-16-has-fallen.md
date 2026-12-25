@@ -522,11 +522,15 @@ All 119,019 parts are finished. We ran depths 14 and 15 completely as well, and 
 | Time from start to end | About 18 hours, on December 24 and 25, 2026 |
 | Total GPU time | About 750 hours |
 | Average speed per GPU | About 24,000 trillion nodes/s |
+| Peak "nps", all slices together | About 3 exanodes/s ($3 \cdot 10^{18}$) |
 | Cost | About $350, estimated from the [rents below](#gpu-comparison) |
 | Parts | 119,019 in 16 slices, divided after ply 12 |
 
 The program itself reports 418,116 seconds, or 116 hours. That is the sum of the search times of the 16 slices, which ran at the same time
 on machines with 1 to 16 GPUs.
+
+At one point, all running slices together reached about 3 exa nodes per second, or 3 quintillion. As before, this "nps" counts all
+represented games, not positions the GPUs actually visited.
 
 We kept improving the engine during the run, so the slices ran on different versions of it. Their counts can still be combined: the plan is the
 same, and only the way a part is searched has changed, not which games belong to it.
