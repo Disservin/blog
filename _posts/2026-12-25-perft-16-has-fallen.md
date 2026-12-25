@@ -21,7 +21,9 @@ half-moves of a chess game:
 > **perft(16) = 65,073,183,621,178,338,658,272**
 {: .prompt-tip }
 
-Until now, the exact count was only known up to 15 half-moves.  
+Until now, the exact count was only known up to 15 half-moves. Ankan Banerjee
+[computed perft(15)](https://www.chessprogramming.org/Perft) = 2,015,099,950,053,364,471,960 in August 2017 with the GPU program
+[perft_gpu](https://github.com/ankan-ban/perft_gpu), running it twice for several days on a cluster of Nvidia DGX-1 servers.  
 For 16 there were just [estimates](https://talkchess.com/viewtopic.php?t=83392) of about $6.5 \cdot 10^{22}$.
 
 Visiting that many games one by one is hopeless. At two trillion games per second, about what
