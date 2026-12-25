@@ -461,9 +461,10 @@ finished on a local machine, so they are missing from the logs, but their counts
 - **Known values.** Depths 14 and 15 use the same planned parts and match the published numbers.
 - **Repeated parts.** We searched 20 parts of depth 16 again on another GPU, an RTX 4090. All counts were the same. Most of the parts were
   chosen at random, but the slowest ones are not among them.
-- **An independent estimate.** We played about 330 million random games of 12 plies and counted the last four plies of each without
-  merging or parts. The known totals for depths 12 to 15 make such an estimate much more precise. It is 0.0002% above our result, with
-  a standard error of 0.0005%.
+- **An independent estimate.** We also estimated the total from about 2.4 billion random games. Each plays 12 random plies, then the
+  last four are counted exactly. The known totals for depths 12 to 15 make the estimate much more precise. The estimate is
+  $6.507316 \cdot 10^{22}$, and our exact count is $6.5073184 \cdot 10^{22}$. The estimate is therefore 0.00004% too low, which is only
+  0.2σ, well within its standard error (σ) of 0.00017%.
 
 The most precise older [estimate](https://www.talkchess.com/viewtopic.php?p=970917) we found, about $6.50693 \cdot 10^{22}$, is
 0.006% lower than our result. We attribute this to [its random number generator](#why-the-older-estimate-was-too-low).
@@ -520,7 +521,7 @@ With both corrections, the estimates agree with our count:
 | --- | ---: | ---: | ---: |
 | As published | −0.0059% | 0.0001% | −62 |
 | Corrected | −0.0005% | 0.00045% | −1.0 |
-| Our own | +0.0002% | 0.00046% | +0.4 |
+| Our own | −0.00004% | 0.00017% | −0.2 |
 
 ## GPU comparison
 
