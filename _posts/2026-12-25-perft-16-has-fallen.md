@@ -49,6 +49,9 @@ The other made an earlier
 *ply*. From the start position the counts are `20`, `400`, `8,902`, `197,281` and so on. It is the standard test for a move
 generator, because almost any bug changes the count.
 
+Perft ignores draws by repetition, by the fifty-move rule and by insufficient material. Only checkmate and stalemate end a
+game early.
+
 The textbook version is a short recursion:
 
 ```cpp
