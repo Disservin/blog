@@ -383,96 +383,6 @@ This is what happens in one run of a depth 15 search:
 | 13 | Stores only the parent and the move, four bytes each, and merges copies within a batch where that pays off |
 | 14 and 15 | Calculates the number of continuations, multiplies it by the path count and adds it to the total |
 
-## Compared with perft_gpu_2026
-
-[perft_gpu_2026](https://github.com/ankan-ban/perft_gpu_2026) by Ankan Banerjee is a very fast engine, and gpu-perft owes a
-lot to it. The breadth-first search in batches and the idea of handling the last two plies in one step come from there, and
-parts of our move generation are still adapted from it.
-
-Both search breadth-first on the GPU and merge equal positions. They differ in almost everything around that:
-
-| | perft_gpu_2026 | gpu-perft |
-| --- | --- | --- |
-| **Top of the tree** | Recursion on the CPU, which starts one GPU search per position | GPU from the start position |
-| **Tables store** | The answer below a position | The number of paths to a position |
-| **Results** | Passed back up, ply by ply | Added to a total at the last ply |
-| **Equality** | Hash: 128-bit Zobrist, reduced to 64 bits for the last two tables | Full board comparison |
-| **When a table is full** | GPU entries are overwritten; CPU tables never evict, but stop accepting entries | Positions are searched, then the table is emptied |
-| **Last two plies** | Plays each move, then counts replies | Calculates most of them from $N$ and $P$ |
-| **Sliding pieces** | Magic bitboards, mostly table lookups | Bit operations on whole sets |
-| **Writing children** | Counts all children first, then divides them evenly between threads | Each warp reserves space when it needs it |
-| **Larger than memory** | Loses some answers, plus tables in system memory | Divides the search into parts |
-| **Scaling** | One GPU | Several GPUs and machines, with checkpoints |
-
-### What this changes in practice
-
-Storing answers has a real advantage: an answer stays useful for as long as it stays in the
-table, and also between searches. But each search must keep all of its plies in memory until the answers have
-been passed back up. perft_gpu_2026 also removes copies within a ply, but only among the positions of the current GPU
-search. An answer that has been overwritten has to be calculated again. With path counts, everything collected in a table
-is merged *before* it is searched.
-
-The top of the tree is handled differently, too. With the recommended launch depth of 8, perft_gpu_2026 starts a separate GPU search for each position
-with eight plies left that its CPU table does not know. Those searches share work only through answers that are still in
-the GPU tables. gpu-perft collects such positions in shared tables and expands them together.
-
-The two engines also compare positions differently. The original
-[perft_gpu](https://github.com/ankan-ban/perft_gpu) compares all 128 bits of its hash. With roughly
-$N = 4.5 \cdot 10^{14}$ different positions to look up at depth 16 (our extrapolation), the chance of a collision is about
-
-$$
-\frac{N^2}{2 \cdot 2^{128}} \approx 3 \cdot 10^{-10}
-$$
-
-That is tiny, but there is no published value to check against, so we compare the full board.
-A hash alone would probably not make gpu-perft faster either. Its tables hold positions that still have to be searched, so
-the board must be stored anyway. Each slot also holds 32 bits of the hash, so a different position is almost always
-rejected without reading its board.
-
-### Measured times
-
-Start position on the same RTX 4090, with the current version of both programs:
-
-| Depth | gpu-perft | perft_gpu_2026 | Ratio |
-| ---: | ---: | ---: | ---: |
-| 8 | 0.200 s | **0.016 s** | 0.08× |
-| 9 | 0.304 s | **0.214 s** | 0.70× |
-| 10 | **1.32 s** | 2.97 s | 2.3× |
-| 11 | **11.3 s** | 40.9 s | 3.6× |
-
-At depth 12, gpu-perft reaches 428 trillion nodes per second, but that counts all represented games. The GPU never visits most of
-them.
-
-> The two programs do not time the same thing. Our times include about 0.15 s of CUDA startup, which dominates at depth 8.
-> perft_gpu_2026 leaves out its startup and table allocation, and it benefits from the entries of the lower depths it searches
-> first. All times are medians of three runs, except for a single perft_gpu_2026 run at depth 11. The
-> [README](https://github.com/Disservin/gpu-perft) has the details.
-{: .prompt-warning }
-
-For shallow searches, perft_gpu_2026 is the better choice. gpu-perft pulls ahead with depth, as
-merging saves more.
-
-Both engines have also completed depth 14, but on different hardware, so the times cannot be compared directly. The README of
-perft_gpu_2026 lists 99,957 seconds, almost 28 hours, on one RTX PRO 6000. Ours took 1 hour and 50 minutes on several GH200s.
-
-## CPU and host memory
-
-perft_gpu_2026 uses them only for the top of the tree. The CPU walks through the first plies and starts
-a GPU search for each position it reaches, usually with eight plies left. The result goes into a table in host memory, the normal
-memory of the computer, so the same search rarely has to run twice. That works well: there is only one lookup for each GPU search,
-so it does not matter that host memory is slow to reach.
-
-gpu-perft has no use for such a table. It keeps the top of the tree on the GPU as well, where equal positions are merged
-*before* they are searched. There are no finished results to look up later.
-
-What we run out of is space for the positions further down, and there the host cannot help much. Every new position has to be
-looked up at a random place, and host memory is too slow for that. On our PC with an RTX 4090, the GPU can access its own memory at
-about 900 GB/s, but host memory only at 13 GB/s. Newer PCs are a few times faster, which is still far behind. Host memory would
-be too small as well: at depth 15, the positions after ply 11 take 29 TB.
-
-The CPU itself would not add much either. Without merging, our simple CPU perft counts about 350 million nodes per second on one
-core of a Ryzen 9 5950X. The RTX 4090 counts about 1,780 billion. Even 16 cores with perfect scaling would add only about 0.3%.
-
 ## Getting ready for depth 16
 
 The plan for depth 16 has 119,019 parts. Positions are assigned to parts after ply 12, a move by Black, so here the rules describe Black's pieces. On average, a part stands for more than $5 \cdot 10^{17}$ games.
@@ -564,104 +474,9 @@ was spent waiting like this.
 
 Not every machine worked, either. On some, the engine did not compile, and others were gone before the search had started.
 
-## GPU comparison
-
-**For the perft 16 run, we rented mostly RTX 5090s.** The RTX PRO 6000 is the fastest single card we tested, but it costs about
-twice as much and is far from twice as fast.
-
-These are complete searches from the start position on one GPU:
-
-| | RTX 4090 | RTX 5090 | RTX PRO 6000 | GH200 |
-| --- | ---: | ---: | ---: | ---: |
-| Memory | 24 GB | 32 GB | 96 GB | 120 GB |
-| Depth 10 | 1.74 s | 1.11 s | **0.968 s** | 2.58 s |
-| Depth 11 | 14.2 s | 11.0 s | **9.91 s** | – |
-| Depth 12 | 154 s | 119 s | **107 s** | – |
-
-More memory alone does not help much. The GH200 has the most and is the slowest, and the RTX PRO 6000 is only 11% faster than the
-RTX 5090 at depth 12. That is the benefit of dividing the search into parts: they are made to fit into 24 GB. At depth 16, where
-many parts are still too large for that, the lead of the RTX PRO 6000 grew to about 36% in measurements from the start of the run.
-
-What counts for a long run is the work done per dollar. The parts are independent, so two cheap cards are as good as one that is
-twice as fast:
-
-| Depth 16 | RTX 4090 | RTX 5090 | RTX PRO 6000 |
-| --- | ---: | ---: | ---: |
-| Speed, RTX 5090 = 1 | 0.78 | 1 | **1.36** |
-| Rent per hour | **$0.36** | $0.47 | $0.99 |
-| Work per dollar, RTX 5090 = 1 | **1.0** | **1.0** | 0.64 |
-| GPU hours for all parts | 960 | 750 | **550** |
-| Rent for all parts | **$350** | **$350** | $550 |
-
-The RTX 4090 gives the same value, but needs more cards for the same finishing time, and more parts overflow its 24 GB. It is a
-good choice if it is cheap, or if you already own one.
-
-> Rents are the median of the interruptible offers on [Vast.ai](https://vast.ai) on December 25, 2026, and change all the time. The speeds
-> are rough. The 750 hours are those of our depth 16 run, which used almost only RTX 5090s. The other two columns are calculated from it. The
-> RTX 4090 was timed on only 60 parts, and the RTX PRO 6000 is compared with the RTX 5090 using measurements from the
-> start of the run. The shorter searches come from
-> different versions of the engine. We have not tested data center cards such as the H100 or B200.
-{: .prompt-warning }
-
-## A bug in perft_gpu_2026
-
-While benchmarking against perft_gpu_2026, we found a position that it counts wrong:
-
-```text
-8/8/8/1PpP3r/1K5k/8/5pP1/1R6 w - c6 0 5
-```
-
-Black has just played c7-c5 and gives check with that pawn. White can capture it en passant in two ways, bxc6 and dxc6. The engine
-counts them as one move:
-
-| Depth | perft_gpu_2026 | Correct |
-| ---: | ---: | ---: |
-| 1 | **8** | 9 |
-| 2 | 133 | 133 |
-| 3 | 2,294 | 2,294 |
-
-The function that counts the moves out of check collects the captures as a set of *destination* squares. Both captures end on c6, so
-the set contains one square instead of two. The fix is to count each direction separately:
-
-```diff
--epSources |= ((chance == WHITE) ? northEastOne(myPawns) : southEastOne(myPawns)) & enPassentTarget;
-+nMoves += popCount(epSources);
-+epSources = ((chance == WHITE) ? northEastOne(myPawns) : southEastOne(myPawns)) & enPassentTarget;
- nMoves += popCount(epSources);
-```
-
-Only the count at the last ply is affected. The deeper searches above are right because they list the moves from this position
-with another function, which handles both captures. A deeper search would still be wrong if such a position came up at
-its last ply. This is rare: it takes a check by a pawn that has just moved two squares, with an enemy pawn on each side of it.
-
-The bug is still there in commit `9983668` from November 2026.
-
-## Estimating perft 17
-
-Perft 17 should be about $2 \cdot 10^{24}$ games. We have not run any of it, but we can estimate what it would take.
-
-From depth 13 to 16, each further depth took about 13 times as long on average, and the factor seems to be growing. Depth 16
-took about 750 GPU hours, mostly on RTX 5090s. At $0.47 per hour, depth 17 would need:
-
-| | Time factor | GPU hours | On 100 GPUs | Rent |
-| --- | ---: | ---: | ---: | ---: |
-| Same growth as before | 13× | 9,800 | 4 days | $4,600 |
-| Growth keeps rising | 17× | 12,800 | 5 days | $6,000 |
-| Pessimistic guess | 25× | 18,800 | 8 days | $8,800 |
-
-On a single RTX 5090, that is one to two years.
-
-The factor could grow because the search gets harder to divide. Our planner divides depth 17 into 706,510 parts, about six times as many as for depth 16. But
-by its own estimate, about three quarters of the positions would be in parts that are still too large, compared with less than
-a quarter at depth 16. Such parts have to be divided further during the search, and that repeats work.
-
-Before starting, we would need a way to divide the search that
-still works when 28 questions are not enough. One option is to write positions to host memory in order and read them back later,
-instead of looking them up there. We have not tried that yet.
-
 ## Why the older estimate was too low
 
-The most precise [estimate of perft 16](https://www.talkchess.com/viewtopic.php?p=970917) we found is by Ajedrecista, who averaged 1,700
+The most precise [estimate of perft 16](https://www.talkchess.com/viewtopic.php?p=970917) that was known is by Ajedrecista, who averaged 1,700
 runs of GNU Chess 5.50 with 871 days of CPU time. It is 0.0059% below our count, about 62 times its stated error. At first we
 suspected our own count, so we took a look at the GNU Chess code from 2013, in particular its `perftmc` command.
 
@@ -701,6 +516,191 @@ With both corrections, the estimates agree with our count:
 | As published | −0.0059% | 0.0001% | −62 |
 | Corrected | −0.0005% | 0.00045% | −1.0 |
 | Our own | +0.0002% | 0.00046% | +0.4 |
+
+## GPU comparison
+
+**For the perft 16 run, we rented mostly RTX 5090s.** The RTX PRO 6000 is the fastest single card we tested, but it costs about
+twice as much and is far from twice as fast.
+
+These are complete searches from the start position on one GPU:
+
+| | RTX 4090 | RTX 5090 | RTX PRO 6000 | GH200 |
+| --- | ---: | ---: | ---: | ---: |
+| Memory | 24 GB | 32 GB | 96 GB | 120 GB |
+| Depth 10 | 1.74 s | 1.11 s | **0.968 s** | 2.58 s |
+| Depth 11 | 14.2 s | 11.0 s | **9.91 s** | – |
+| Depth 12 | 154 s | 119 s | **107 s** | – |
+
+More memory alone does not help much. The GH200 has the most and is the slowest, and the RTX PRO 6000 is only 11% faster than the
+RTX 5090 at depth 12. That is the benefit of dividing the search into parts: they are made to fit into 24 GB. At depth 16, where
+many parts are still too large for that, the lead of the RTX PRO 6000 grew to about 36% in measurements from the start of the run.
+
+What counts for a long run is the work done per dollar. The parts are independent, so two cheap cards are as good as one that is
+twice as fast:
+
+| Depth 16 | RTX 4090 | RTX 5090 | RTX PRO 6000 |
+| --- | ---: | ---: | ---: |
+| Speed, RTX 5090 = 1 | 0.78 | 1 | **1.36** |
+| Rent per hour | **$0.36** | $0.47 | $0.99 |
+| Work per dollar, RTX 5090 = 1 | **1.0** | **1.0** | 0.64 |
+| GPU hours for all parts | 960 | 750 | **550** |
+| Rent for all parts | **$350** | **$350** | $550 |
+
+The RTX 4090 gives the same value, but needs more cards for the same finishing time, and more parts overflow its 24 GB. It is a
+good choice if it is cheap, or if you already own one.
+
+> Rents are the median of the interruptible offers on [Vast.ai](https://vast.ai) on December 25, 2026, and change all the time. The speeds
+> are rough. The 750 hours are those of our depth 16 run, which used almost only RTX 5090s. The other two columns are calculated from it. The
+> RTX 4090 was timed on only 60 parts, and the RTX PRO 6000 is compared with the RTX 5090 using measurements from the
+> start of the run. The shorter searches come from
+> different versions of the engine. We have not tested data center cards such as the H100 or B200.
+{: .prompt-warning }
+
+## Estimating perft 17
+
+Perft 17 should be about $2 \cdot 10^{24}$ games. We have not run any of it, but we can estimate what it would take.
+
+From depth 13 to 16, each further depth took about 13 times as long on average, and the factor seems to be growing. Depth 16
+took about 750 GPU hours, mostly on RTX 5090s. At $0.47 per hour, depth 17 would need:
+
+| | Time factor | GPU hours | On 100 GPUs | Rent |
+| --- | ---: | ---: | ---: | ---: |
+| Same growth as before | 13× | 9,800 | 4 days | $4,600 |
+| Growth keeps rising | 17× | 12,800 | 5 days | $6,000 |
+| Pessimistic guess | 25× | 18,800 | 8 days | $8,800 |
+
+On a single RTX 5090, that is one to two years.
+
+The factor could grow because the search gets harder to divide. Our planner divides depth 17 into 706,510 parts, about six times as many as for depth 16. But
+by its own estimate, about three quarters of the positions would be in parts that are still too large, compared with less than
+a quarter at depth 16. Such parts have to be divided further during the search, and that repeats work.
+
+Before starting, we would need a way to divide the search that
+still works when 28 questions are not enough. One option is to write positions to host memory in order and read them back later,
+instead of looking them up there. We have not tried that yet.
+
+## Compared with perft_gpu_2026
+
+[perft_gpu_2026](https://github.com/ankan-ban/perft_gpu_2026) by Ankan Banerjee is a very fast engine, and gpu-perft owes a
+lot to it. The breadth-first search in batches and the idea of handling the last two plies in one step come from there, and
+parts of our move generation are still adapted from it.
+
+Both search breadth-first on the GPU and merge equal positions. They differ in almost everything around that:
+
+| | perft_gpu_2026 | gpu-perft |
+| --- | --- | --- |
+| **Top of the tree** | Recursion on the CPU, which starts one GPU search per position | GPU from the start position |
+| **Tables store** | The answer below a position | The number of paths to a position |
+| **Results** | Passed back up, ply by ply | Added to a total at the last ply |
+| **Equality** | Hash: 128-bit Zobrist, reduced to 64 bits for the last two tables | Full board comparison |
+| **When a table is full** | GPU entries are overwritten; CPU tables never evict, but stop accepting entries | Positions are searched, then the table is emptied |
+| **Last two plies** | Plays each move, then counts replies | Calculates most of them from $N$ and $P$ |
+| **Sliding pieces** | Magic bitboards, mostly table lookups | Bit operations on whole sets |
+| **Writing children** | Counts all children first, then divides them evenly between threads | Each warp reserves space when it needs it |
+| **Larger than memory** | Loses some answers, plus tables in system memory | Divides the search into parts |
+| **Scaling** | One GPU | Several GPUs and machines, with checkpoints |
+
+### What this changes in practice
+
+Storing answers has a real advantage: an answer stays useful for as long as it stays in the
+table, and also between searches. But each search must keep all of its plies in memory until the answers have
+been passed back up. perft_gpu_2026 also removes copies within a ply, but only among the positions of the current GPU
+search. An answer that has been overwritten has to be calculated again. With path counts, everything collected in a table
+is merged *before* it is searched.
+
+The top of the tree is handled differently, too. With the recommended launch depth of 8, perft_gpu_2026 starts a separate GPU search for each position
+with eight plies left that its CPU table does not know. Those searches share work only through answers that are still in
+the GPU tables. gpu-perft collects such positions in shared tables and expands them together.
+
+The two engines also compare positions differently. The original
+[perft_gpu](https://github.com/ankan-ban/perft_gpu) compares all 128 bits of its hash. With roughly
+$N = 4.5 \cdot 10^{14}$ different positions to look up at depth 16 (our extrapolation), the chance of a collision is about
+
+$$
+\frac{N^2}{2 \cdot 2^{128}} \approx 3 \cdot 10^{-10}
+$$
+
+That is tiny, but there is no published value to check against, so we compare the full board.
+A hash alone would probably not make gpu-perft faster either. Its tables hold positions that still have to be searched, so
+the board must be stored anyway. Each slot also holds 32 bits of the hash, so a different position is almost always
+rejected without reading its board.
+
+### Measured times
+
+Start position on the same RTX 4090, with the current version of both programs:
+
+| Depth | gpu-perft | perft_gpu_2026 | Ratio |
+| ---: | ---: | ---: | ---: |
+| 8 | 0.200 s | **0.016 s** | 0.08× |
+| 9 | 0.304 s | **0.214 s** | 0.70× |
+| 10 | **1.32 s** | 2.97 s | 2.3× |
+| 11 | **11.3 s** | 40.9 s | 3.6× |
+
+At depth 12, gpu-perft reaches 428 trillion nodes per second, but that counts all represented games. The GPU never visits most of
+them.
+
+> The two programs do not time the same thing. Our times include about 0.15 s of CUDA startup, which dominates at depth 8.
+> perft_gpu_2026 leaves out its startup and table allocation, and it benefits from the entries of the lower depths it searches
+> first. All times are medians of three runs, except for a single perft_gpu_2026 run at depth 11. The
+> [README](https://github.com/Disservin/gpu-perft) has the details.
+{: .prompt-warning }
+
+For shallow searches, perft_gpu_2026 is the better choice. gpu-perft pulls ahead with depth, as
+merging saves more.
+
+Both engines have also completed depth 14, but on different hardware, so the times cannot be compared directly. The README of
+perft_gpu_2026 lists 99,957 seconds, almost 28 hours, on one RTX PRO 6000. Ours took 1 hour and 50 minutes on several GH200s.
+
+## A bug in perft_gpu_2026
+
+While benchmarking against perft_gpu_2026, we found a position that it counts wrong:
+
+```text
+8/8/8/1PpP3r/1K5k/8/5pP1/1R6 w - c6 0 5
+```
+
+Black has just played c7-c5 and gives check with that pawn. White can capture it en passant in two ways, bxc6 and dxc6. The engine
+counts them as one move:
+
+| Depth | perft_gpu_2026 | Correct |
+| ---: | ---: | ---: |
+| 1 | **8** | 9 |
+| 2 | 133 | 133 |
+| 3 | 2,294 | 2,294 |
+
+The function that counts the moves out of check collects the captures as a set of *destination* squares. Both captures end on c6, so
+the set contains one square instead of two. The fix is to count each direction separately:
+
+```diff
+-epSources |= ((chance == WHITE) ? northEastOne(myPawns) : southEastOne(myPawns)) & enPassentTarget;
++nMoves += popCount(epSources);
++epSources = ((chance == WHITE) ? northEastOne(myPawns) : southEastOne(myPawns)) & enPassentTarget;
+ nMoves += popCount(epSources);
+```
+
+Only the count at the last ply is affected. The deeper searches above are right because they list the moves from this position
+with another function, which handles both captures. A deeper search would still be wrong if such a position came up at
+its last ply. This is rare: it takes a check by a pawn that has just moved two squares, with an enemy pawn on each side of it.
+
+The bug is still there in commit `9983668` from November 2026.
+
+## CPU and host memory
+
+perft_gpu_2026 uses them only for the top of the tree. The CPU walks through the first plies and starts
+a GPU search for each position it reaches, usually with eight plies left. The result goes into a table in host memory, the normal
+memory of the computer, so the same search rarely has to run twice. That works well: there is only one lookup for each GPU search,
+so it does not matter that host memory is slow to reach.
+
+gpu-perft has no use for such a table. It keeps the top of the tree on the GPU as well, where equal positions are merged
+*before* they are searched. There are no finished results to look up later.
+
+What we run out of is space for the positions further down, and there the host cannot help much. Every new position has to be
+looked up at a random place, and host memory is too slow for that. On our PC with an RTX 4090, the GPU can access its own memory at
+about 900 GB/s, but host memory only at 13 GB/s. Newer PCs are a few times faster, which is still far behind. Host memory would
+be too small as well: at depth 15, the positions after ply 11 take 29 TB.
+
+The CPU itself would not add much either. Without merging, our simple CPU perft counts about 350 million nodes per second on one
+core of a Ryzen 9 5950X. The RTX 4090 counts about 1,780 billion. Even 16 cores with perfect scaling would add only about 0.3%.
 
 ## Credits
 
