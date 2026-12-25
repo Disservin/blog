@@ -461,10 +461,17 @@ finished on a local machine, so they are missing from the logs, but their counts
 - **Known values.** Depths 14 and 15 use the same planned parts and match the published numbers.
 - **Repeated parts.** We searched 20 parts of depth 16 again on another GPU, an RTX 4090. All counts were the same. Most of the parts were
   chosen at random, but the slowest ones are not among them.
-- **An independent estimate.** We also estimated the total from about 2.4 billion random games. Each plays 12 random plies, then the
-  last four are counted exactly. The known totals for depths 12 to 15 make the estimate much more precise. The estimate is
-  $6.507316 \cdot 10^{22}$, and our exact count is $6.5073184 \cdot 10^{22}$. The estimate is therefore 0.00004% too low, which is only
-  0.2σ, well within its standard error (σ) of 0.00017%.
+- **Two estimates from random games.** Each game starts with random moves, and its last plies are counted exactly. The known totals of
+  lower depths make the result much more precise. We did this twice, with different move generators:
+  - *On the GPU, with the engine's own move generator.* About 2.4 billion games give $6.507316 \cdot 10^{22}$. Our exact count is
+    $6.5073184 \cdot 10^{22}$, so the estimate is only 0.00004% too low, with a standard error (σ) of 0.00017%. This checks how we split
+    the search and merge positions, because the estimate does neither. But it would not notice a mistake in the move generator, which
+    both share.
+  - *On the CPU, with [chess-library](https://github.com/Disservin/chess-library).* It generates moves with entirely separate code, so it
+    covers that gap. It is slower, and 1.3 billion games give a less precise $6.507336 \cdot 10^{22}$. That is 0.00027% too high, with a
+    standard error of 0.0011%.
+
+  Both estimates are within 0.3σ of our count.
 
 The most precise older [estimate](https://www.talkchess.com/viewtopic.php?p=970917) we found, about $6.50693 \cdot 10^{22}$, is
 0.006% lower than our result. We attribute this to [its random number generator](#why-the-older-estimate-was-too-low).
@@ -521,7 +528,8 @@ With both corrections, the estimates agree with our count:
 | --- | ---: | ---: | ---: |
 | As published | −0.0059% | 0.0001% | −62 |
 | Corrected | −0.0005% | 0.00045% | −1.0 |
-| Our own | −0.00004% | 0.00017% | −0.2 |
+| Our own, on the GPU | −0.00004% | 0.00017% | −0.2 |
+| Our own, with chess-library | +0.00027% | 0.0011% | +0.2 |
 
 ## GPU comparison
 
