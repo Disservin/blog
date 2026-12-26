@@ -3,6 +3,8 @@
 # Cached HTML can still request the unversioned script. Let Chirpy's normal
 # activation clear that cache even when the old Update button handler failed.
 Jekyll::Hooks.register :site, :post_write do |site|
+  next unless site.config.dig('pwa', 'enabled')
+
   worker = site.in_dest_dir('sw.min.js')
   next unless File.file?(worker)
 
