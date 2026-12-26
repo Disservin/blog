@@ -462,7 +462,8 @@ finished on a local machine, so they are missing from the logs, but their counts
 - **Repeated parts.** We searched 20 parts of depth 16 again on another GPU, an RTX 4090. All counts were the same. Most of the parts were
   chosen at random, but the slowest ones are not among them.
 - **Two estimates from random games.** Each game starts with random moves, and its last plies are counted exactly. The known totals of
-  lower depths make the result much more precise. We did this twice, with different move generators:
+  lower depths make the result much more precise. We did this twice with our [mcperft programs](https://github.com/Disservin/gpu-perft/tree/main/mcperft),
+  each using a different move generator:
   - *On the GPU, with the engine's own move generator.* About 2.4 billion games give $6.507316 \cdot 10^{22}$. Our exact count is
     $6.5073184 \cdot 10^{22}$, so the estimate is only 0.00004% too low, with a standard error (σ) of 0.00017%. This checks how we split
     the search and merge positions, because the estimate does neither. But it would not notice a mistake in the move generator, which
@@ -502,34 +503,118 @@ r=rand();
 k=r%movelist->gencnt;
 ```
 
-The output of the runs has the number format of the Windows version, and there `rand()` has two weaknesses that matter here.
+The output of the runs has the number format of the Windows version, and there `rand()` has two weaknesses. The first makes the
+estimate too low, and the second makes it look more precise than it is.
 
-**It returns only 0 to 32,767.** Most numbers of moves do not divide these 32,768 values evenly. With 25 moves, the first 18 are
-chosen about 0.08% more often than the last 7. GNU Chess lists knight and king moves first and most pawn moves near the end, and the
-early moves lead to slightly fewer games on average. Every run therefore comes out a little too low, and more runs do not help.
+### Some moves are chosen too often
 
-We calculated the size of this error with GNU Chess's move order and about 106 million random games:
+On Windows, `rand()` returns one of 32,768 values, which can rarely be divided evenly among the legal moves. With 25 moves,
+$32768 = 25 \cdot 1310 + 18$: every move gets 1,310 values, and the 18 left over go to the first 18 moves in the list. Those are chosen
+about 0.08% more often than the last seven. This is known as *modulo bias*. In general, with $n$ legal moves, the move at position $k$
+(counted from 0) has the probability
+
+$$
+p_k = \begin{cases} \dfrac{\lfloor 32768 / n \rfloor + 1}{32768} & \text{if } k < 32768 \bmod n \\[2ex] \dfrac{\lfloor 32768 / n \rfloor}{32768} & \text{otherwise} \end{cases}
+$$
+
+instead of the fair $1/n$. GNU Chess lists knight and king moves first and most pawn moves near the end, and the favored moves turn out to
+lead to slightly fewer games on average. More runs do not help, because they all lean the same way.
+
+We can calculate the size of this error without running GNU Chess. We play random games with fair moves, then count each one as often as
+GNU Chess would have played it. If $n_i$ is the number of legal moves at ply $i$, and $k_i$ the position of the chosen move in GNU
+Chess's list, each game gives two numbers:
+
+$$
+W = n_1 \cdot n_2 \cdots n_{16}, \qquad r = \prod_{i=5}^{15} \frac{p_{k_i}}{1/n_i} = \prod_{i=5}^{15} n_i \, p_{k_i}
+$$
+
+$W$ is the usual estimate from one game, and $r = 1.001$ means that GNU Chess would play this game 0.1% more often than a fair program. Only
+plies 5 to 15 matter for $r$: the first four are searched completely, and the moves of the last one are only counted. Over many games, the
+average of $W$ approaches the true perft 16, and the average of $W \cdot r$ approaches what GNU Chess gets. The relative error is
+
+$$
+b = \frac{\text{average of } W \cdot r \; - \; \text{average of } W}{\text{average of } W}
+$$
+
+About 106 million games give $b = -0.00546\%$, with a standard error of 0.00004%. We did the same for depth 14, where Ajedrecista
+published an [older estimate](https://talkchess.com/viewtopic.php?p=453182):
 
 | Depth | Error expected from `rand() % n` | Actual error of the published estimate |
 | ---: | ---: | ---: |
 | 14 | −0.0047% | −0.0039% ± 0.0010% |
 | 16 | −0.0055% | −0.0059% |
 
-The depth 14 row is an [older estimate](https://talkchess.com/viewtopic.php?p=453182) by the same author. There the exact value has long
-been known, so the error shows up without our depth 16 result. It was made with an earlier version of GNU Chess.
+The exact value of depth 14 has long been known, so the error shows up there without relying on our depth 16 result. That estimate was made
+with an earlier version of GNU Chess, and we assume that it picks its moves the same way.
 
-**It repeats after $2^{31}$ numbers.** That is about 2.1 billion, but the runs needed about 34 trillion. They went through the same
-cycle about 16,000 times. The same random numbers give slightly similar results even after different openings, so these samples
-are not independent. We measured how similar they are. The real standard error is about 0.00045%, almost five times the stated one.
+At depth 16, we can now divide the error out:
 
-With both corrections, the estimates agree with our count:
+$$
+\frac{6.506933 \cdot 10^{22}}{1 - 0.0000546} \approx 6.507288 \cdot 10^{22}
+$$
+
+This is only 0.0005% below our count of $6.507318 \cdot 10^{22}$, but that is still almost five times the stated standard error of 0.0001%.
+
+### The random numbers repeat
+
+The stated error is too small, because it assumes that all games are independent. This `rand()` starts over after $2^{31}$ numbers, about
+2.1 billion. The runs needed about 34 trillion, so they went through the same cycle about 16,000 times.
+
+The repeated numbers are almost always used after a different opening, but the results are still slightly similar. For example, when two
+positions have the same number of legal moves, the same random number picks the same place in the list. So some stretches of the cycle
+tend to give high results and others low ones, whatever the opening. More runs do not average that out, because they use the same numbers
+again.
+
+To measure this, we rebuilt the Windows `rand()` and played games after different openings with the same random numbers. For each game,
+$x = W / \overline{W} - 1$ says how far its result is from the average $\overline{W}$. We multiply the $x$ of two games and average over many
+such pairs. This gives zero for unrelated games, and a positive number if the two tend to be high or low together.
+
+We call this average $C_d$ when the second game starts $d$ numbers later in the cycle.  
+For the same starting point, $C_0 \approx 0.0098$.
+Each game uses up to 11 numbers, so games that start up to 10 apart share some of them and are similar, too. The second game can start
+before or after the first, so these distances count twice:
+
+$$
+S = C_0 + 2 \sum_{d=1}^{10} C_d \approx 0.0414
+$$
+
+Normally, the standard error of an average is the square root of the variance divided by the number of independent values. Here, $S$ takes
+the place of the variance, and instead of the number of games, only the $2^{31}$ starting points in the cycle count:
+
+$$
+\sigma_\text{repeat} = \sqrt{\frac{S}{2^{31}}} \approx 0.00044\%
+$$
+
+The 0.0001% stated by Ajedrecista is what we also calculate for independent games, so it does not include the repeats yet. The two parts add
+up as squares:
+
+$$
+\sigma = \sqrt{(0.0001\%)^2 + (0.00044\%)^2} \approx 0.00045\%
+$$
+
+This assumes that distant parts of the cycle are unrelated, which is not quite true for such a simple generator. When we also compared
+starting points 1/16 of the cycle apart, and multiples of that, the error only grew to about 0.0005%.
+
+### The corrected estimate
+
+The last column shows how many standard errors the estimate is away from our exact count. Anything between about −2 and 2 is normal:
+
+| What we correct | Difference | Standard error | In standard errors |
+| --- | ---: | ---: | ---: |
+| Nothing, as published | −0.00592% | 0.000095% | −62 |
+| Only the standard error (repeating numbers) | −0.00592% | 0.00045% | −13 |
+| Only the value (modulo bias) | −0.00046% | 0.000095% | −4.8 |
+| Both | −0.00046% | 0.00045% | **−1.0** |
+
+Both corrections are needed. With only the larger standard error, the published value would still be 13 standard errors too low. With only
+the modulo bias removed, it would be almost 5 too low.
+
+Our own two estimates need no correction, and they agree with the count as well:
 
 | Estimate | Difference | Standard error | In standard errors |
 | --- | ---: | ---: | ---: |
-| As published | −0.0059% | 0.0001% | −62 |
-| Corrected | −0.0005% | 0.00045% | −1.0 |
-| Our own, on the GPU | −0.00004% | 0.00017% | −0.2 |
-| Our own, with chess-library | +0.00027% | 0.0011% | +0.2 |
+| On the GPU | −0.00004% | 0.00017% | −0.2 |
+| With chess-library | +0.00027% | 0.0011% | +0.2 |
 
 ## GPU comparison
 
